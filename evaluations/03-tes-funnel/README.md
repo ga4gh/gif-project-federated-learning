@@ -28,7 +28,7 @@ The MinIO console is at http://localhost:9001 (user `minio-user`, password `mini
 Install the binary with Funnel's install script (it picks the right release for your OS and architecture and installs to `~/.local/bin`), or download it from the [releases page](https://github.com/calypr/funnel/releases). Run Funnel natively rather than from its container image: the image is built to drive containerd on Kubernetes, while the native binary's local worker uses your Docker.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/calypr/funnel/main/install.sh -o funnel-install.sh
+curl -fsSL https://calypr.org/tools/funnel/install.sh -o funnel-install.sh
 less funnel-install.sh && bash funnel-install.sh
 funnel version
 funnel server run

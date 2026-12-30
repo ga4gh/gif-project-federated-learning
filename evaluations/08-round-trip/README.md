@@ -66,7 +66,7 @@ Funnel runs natively on your machine, not in compose, because its local worker l
 
 ```bash
 # Installs to ~/.local/bin. Read the script first.
-curl -fsSL https://raw.githubusercontent.com/calypr/funnel/main/install.sh -o funnel-install.sh
+curl -fsSL https://calypr.org/tools/funnel/install.sh -o funnel-install.sh
 less funnel-install.sh && bash funnel-install.sh
 funnel version
 
@@ -87,9 +87,9 @@ Each step prints ✅ PASS, 🟡 GLUE (worked only with code the APIs don't cover
 
 Reading the Syfon and Funnel source suggests these outcomes. The run confirms or refutes each one.
 
-1. **DRS write-back works, and it's in the spec.** DRS 1.5 defines `POST /objects/register` as optional functionality (advertised by `objectRegistrationSupported` in `service-info`), including registering data that's already in storage. Syfon implements it. So write-back is not a Syfon-specific extension.
-2. **The DRS upload path doesn't.** DRS 1.5 also defines `POST /upload-request` for negotiating where to upload. Syfon rejects it (uploads go through its own API instead), so the test writes to MinIO with an S3 client and then registers. That's an implementation gap, not a spec gap.
-3. **Syfon is strict about register requests.** It requires a sha256 checksum, rejects `mime_type` (which the spec lists), and returns `self_uri` as `drs://<id>` with no hostname. The script works around each of these and reports them.
+1. **DRS write-back works, and it's in the next spec.** The [DRS 1.6 draft](https://github.com/ga4gh/data-repository-service-schemas/pull/418) defines `POST /objects/register` as optional functionality (advertised by `objectRegistrationSupported` in `service-info`), including registering data that's already in storage. Syfon implements it. So write-back is not a Syfon-specific extension, but the released DRS 1.5.0 doesn't have it yet.
+2. **The DRS upload path doesn't.** The draft also defines `POST /upload-request` for negotiating where to upload. Syfon rejects it (uploads go through its own API instead), so the test writes to MinIO with an S3 client and then registers. That's an implementation gap, not a spec gap.
+3. **Syfon is strict about register requests.** It requires a sha256 checksum and a project (in `controlled_access`, an optional field from [a second open draft](https://github.com/ga4gh/data-repository-service-schemas/pull/423)), rejects `mime_type` (which the spec lists), and returns `self_uri` as `drs://<id>` with no hostname. The script works around each of these and reports them.
 4. **Funnel can't take `drs://` inputs.** Its storage backends are local, S3 (AWS and generic), GCS, Swift, HTTP(S), and FTP. So A4a fails and A4b (resolve to signed URLs first) is required. **TES says nothing about DRS URIs in inputs.** That's a spec gap worth raising.
 5. **TES output logs report URL and size, not a checksum.** DRS registration needs a checksum, so the task writes a sidecar with the sha256 and the coordinator reads it. That's another candidate gap.
 6. **Nothing links a TES output to a DRS object.** The coordinator has to register outputs after the task finishes. Whether TES should support "register outputs in this DRS" is a good question for the Federated Analysis Work Stream.

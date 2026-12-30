@@ -1,6 +1,6 @@
 # Funnel (TES) config for the round-trip test. Run from this folder:
 #   funnel server run --config config/funnel.yaml
-# Defaults: https://github.com/calypr/funnel/blob/main/config/default-config.yaml
+# Defaults: https://github.com/calypr/funnel/blob/develop/internal/config/examples/default-config.yaml
 Server:
   HostName: localhost
   HTTPPort: "8000"
