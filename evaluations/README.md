@@ -63,8 +63,8 @@ Also note the auth model (none, basic, bearer token, Passport) and any API gaps 
 
 | Component | API / version | Q2 write-back or DRS input | Q3 time to first call | arm64 | Q4 maintained | Q5 recommendation |
 |---|---|---|---|---|---|---|
-| Funnel (TES) | | | | | | |
-| Syfon (DRS) | | | | | | |
+| Funnel (TES) | 0.12.3 / TES 1.1.0 | No `drs://` inputs; the caller resolves them to signed URLs | Seconds | Yes, native binaries | Yes, release in November 2026 | Use with caveats ([findings](03-tes-funnel/FINDINGS.md)) |
+| Syfon (DRS) | `development`, October 7 / DRS 1.6.0 (draft) | Write-back works if the request names a project | Seconds | Yes, multi-arch image | Last commit October 7, 2026 | Use with caveats ([findings](04-drs-syfon/FINDINGS.md)) |
 | Starter Kit DRS | | | | | | |
 | Reference Cloud (DRS) | | | | | | |
 | GSoC stack | | | | | | |

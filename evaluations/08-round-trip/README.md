@@ -105,7 +105,7 @@ Reading the Syfon and Funnel source suggests these outcomes. The run confirms or
 
 ## How this was tested
 
-Written against the Syfon and Funnel source (Syfon `development`, Funnel `main`, September 2026) and run end to end against `tests/fake_node.py` plus a local S3 server (moto), which mimic the behaviors above. **It has not yet run against real Syfon and Funnel;** your Thursday run is the first. Expect some config tweaks, and please record them in `FINDINGS.md` so the next person doesn't hit them.
+Written against the Syfon and Funnel source (Syfon `development`, Funnel `main`, September 2026) and run end to end against `tests/fake_node.py` plus a local S3 server (moto), which mimic the behaviors above. The first run against real Syfon and Funnel was on December 30, 2026; [FINDINGS.md](FINDINGS.md) has the results. If your setup needs config tweaks, please record them there so the next person doesn't hit them.
 
 To rerun the no-Docker test:
 
