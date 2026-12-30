@@ -8,16 +8,16 @@ Funnel is a Go implementation of GA4GH TES from OHSU, now maintained under [caly
 
 ## Step 1: Start MinIO (5 min)
 
-Use the same MinIO for every building-block evaluation so later steps can share it:
+Use the same MinIO for every building-block evaluation so later steps can share it. MinIO's own images are no longer on Docker Hub, so this is Chainguard's build of the same server, which ships `mc` too:
 
 ```bash
 docker network create fl-eval 2>/dev/null || true
 docker run -d --name minio --network fl-eval \
   -p 9000:9000 -p 9001:9001 \
   -e MINIO_ROOT_USER=minio-user -e MINIO_ROOT_PASSWORD=minio-pass \
-  minio/minio server /data --console-address ":9001"
+  cgr.dev/chainguard/minio:latest server /data --console-address ":9001"
 
-docker run --rm --network fl-eval --entrypoint sh minio/mc -c \
+docker run --rm --network fl-eval --entrypoint sh cgr.dev/chainguard/minio:latest -c \
   'mc alias set local http://minio:9000 minio-user minio-pass && mc mb -p local/fl-eval'
 ```
 
@@ -77,7 +77,7 @@ GenericS3:
 
 ```bash
 echo "partition data" > part.txt
-docker run --rm --network fl-eval -v "$PWD":/w --entrypoint sh minio/mc -c \
+docker run --rm --network fl-eval -v "$PWD":/w --entrypoint sh cgr.dev/chainguard/minio:latest -c \
   'mc alias set local http://minio:9000 minio-user minio-pass && mc cp /w/part.txt local/fl-eval/part.txt'
 
 cat > s3io.json <<'EOF'
