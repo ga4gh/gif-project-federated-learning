@@ -44,7 +44,7 @@ def download(url, headers=None, timeout=60):
 
 
 class DRS:
-    """GA4GH Data Repository Service client (paths per DRS 1.5)."""
+    """GA4GH Data Repository Service client (DRS 1.5, plus register and upload-request from the 1.6 draft)."""
 
     def __init__(self, base_url, user=None, password=None, token=None):
         self.base = base_url.rstrip("/") + "/ga4gh/drs/v1"
@@ -64,24 +64,35 @@ class DRS:
                               "upload_method_types": list(types)}]}
         return _request("POST", f"{self.base}/upload-request", body, self.headers)
 
-    def register(self, name, size, sha256, url, method_type="s3", description=None):
-        """POST /objects/register for data already in storage. Returns the DrsObject."""
+    def register(self, name, size, sha256, url, method_type="s3", description=None,
+                 controlled_access=None):
+        """POST /objects/register for data already in storage. Returns the DrsObject.
+
+        controlled_access is a list of read requirements, optional in the open DRS draft
+        that adds it (data-repository-service-schemas pull request 423)."""
         cand = {"name": name, "size": size,
                 "checksums": [{"type": "sha256", "checksum": sha256}],
                 "access_methods": [{"type": method_type, "access_url": {"url": url}}]}
         if description:
             cand["description"] = description
+        if controlled_access:
+            cand["controlled_access"] = list(controlled_access)
         resp = _request("POST", f"{self.base}/objects/register", {"candidates": [cand]}, self.headers)
         return resp["objects"][0]
 
     def get_object(self, object_id):
         return _request("GET", f"{self.base}/objects/{object_id}", headers=self.headers)
 
-    def access_url(self, object_id, prefer=("https", "s3")):
-        """Resolve an object to a fetchable URL. Returns (url, headers, access_method)."""
+    def access_url(self, object_id, prefer=("https", "s3"), location=None):
+        """Resolve an object to a fetchable URL. Returns (url, headers, access_method).
+
+        Files with the same bytes can share one object that has an access method for each
+        copy. location, the storage URL a copy was registered with, tries that one first."""
         obj = self.get_object(object_id)
         methods = obj.get("access_methods") or []
         methods = sorted(methods, key=lambda m: prefer.index(m["type"]) if m.get("type") in prefer else 99)
+        if location:
+            methods.sort(key=lambda m: (m.get("access_url") or {}).get("url") != location)
         for m in methods:
             if m.get("access_id"):
                 au = _request("GET", f"{self.base}/objects/{object_id}/access/{m['access_id']}",

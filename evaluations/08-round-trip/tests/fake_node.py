@@ -3,9 +3,10 @@
 
 NOT an evaluation of anything: this exists so the test script's logic can be
 checked on a machine with no containers. It mimics the behaviors we observed in
-Syfon and Funnel source code (DRS: register supported, upload-request rejected,
-self_uri without hostname; TES: no drs:// input support), runs task commands as
-local processes, and uses an S3 endpoint (e.g., moto_server) for storage.
+Syfon and Funnel (DRS: register supported but only with a project, one object per
+checksum and project, upload-request rejected, self_uri without hostname; TES: no
+drs:// input support), runs task commands as local processes, and uses an S3
+endpoint (e.g., moto_server) for storage.
 
     moto_server -p 9000 &
     python tests/fake_node.py            # DRS on :8080, TES on :8000
@@ -59,10 +60,10 @@ class DRSHandler(Base):
                                    "drs": {"objectRegistrationSupported": True, "uploadRequestSupported": False}})
         m = re.match(rf"{self.P}/objects/([^/]+)/access/([^/]+)$", self.path)
         if m:
-            obj = OBJECTS.get(m.group(1))
-            if not obj:
+            obj = OBJECTS.get(m.group(1)) or {"access_methods": []}
+            url = next((am["access_url"]["url"] for am in obj["access_methods"] if am["access_id"] == m.group(2)), None)
+            if not url:
                 return self.send(404, {"msg": "not found"})
-            url = obj["access_methods"][0]["access_url"]["url"]
             b, k = url[len("s3://"):].split("/", 1)
             signed = S3.generate_presigned_url("get_object", Params={"Bucket": b, "Key": k}, ExpiresIn=900)
             return self.send(200, {"url": signed})
@@ -82,10 +83,12 @@ class DRSHandler(Base):
             for c in self.body()["candidates"]:
                 if "mime_type" in c:
                     return self.send(400, {"msg": "mime_type cannot be persisted"})
-                oid = str(uuid.uuid4())
-                am = [dict(m, access_id=m["type"]) for m in c["access_methods"]]
-                obj = dict(c, id=oid, self_uri=f"drs://{oid}", access_methods=am)
-                OBJECTS[oid] = obj
+                if not c.get("controlled_access"):
+                    return self.send(400, {"msg": "project scope is required when object id is not provided"})
+                oid = str(uuid.uuid5(uuid.NAMESPACE_URL, c["checksums"][0]["checksum"] + c["controlled_access"][0]))
+                obj = OBJECTS.setdefault(oid, dict(c, id=oid, self_uri=f"drs://{oid}", access_methods=[]))
+                obj["access_methods"] += [dict(m, access_id=f"{m['type']}-{len(obj['access_methods'])}")
+                                          for m in c["access_methods"]]
                 out.append(obj)
             return self.send(201, {"objects": out})
         self.send(404, {"msg": "no route"})

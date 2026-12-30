@@ -9,6 +9,7 @@ Configuration comes from environment variables (defaults match ../docker-compose
 and ../config/funnel.yaml):
 
   DRS_URL=http://localhost:8080   DRS_USER=drs-user   DRS_PASSWORD=drs-pass
+  DRS_PROJECT=/organization/fl-eval/project/roundtrip   (only sent if the server asks for one)
   TES_URL=http://localhost:8000
   S3_ENDPOINT=http://localhost:9000  S3_KEY=minio-user  S3_SECRET=minio-pass  S3_BUCKET=fl-eval
   TRAIN_IMAGE=fl-train:dev
@@ -189,6 +190,24 @@ def main(argv=None):
 
     R.add("A1", "bring up node", "MANUAL", notes="Timed by hand; record minutes from clean clone in FINDINGS.md")
 
+    # Try the plain request first. Syfon derives an object's ID from its checksum and its project,
+    # and answers 400 when no project is named, so name one only if that happens.
+    def register(name, size, sha, url, desc):
+        try:
+            return drs.register(name, size, sha, url, description=desc), None
+        except HTTPError as refusal:
+            if refusal.status != 400:
+                raise
+            project = env("DRS_PROJECT", "/organization/fl-eval/project/roundtrip")
+            try:
+                obj = drs.register(name, size, sha, url, description=desc, controlled_access=[project])
+            except HTTPError:
+                raise refusal from None
+            R.add_glue("Registration needs a project: the server refused the request (HTTP 400) until "
+                       "controlled_access named an organization and project in the server's own path format. "
+                       "That field is optional in the DRS draft that adds it (schemas pull request 423).")
+            return obj, f"refused without a project (HTTP 400); registered with controlled_access [{project}]"
+
     # ---- A2 / A3: put inputs in storage and register them in DRS
     def put_and_register(step, name, key, raw, desc):
         t0 = time.time()
@@ -203,10 +222,12 @@ def main(argv=None):
                        "implementation, so inputs were written with an S3 client and then registered.")
         url = st.put(key, raw)
         try:
-            obj = drs.register(os.path.basename(key), size, sha, url, description=desc)
+            obj, note = register(os.path.basename(key), size, sha, url, desc)
         except HTTPError as e:
             R.add(step, name, "FAIL", notes=f"register failed: {e}", seconds=time.time() - t0)
             return None
+        if note:
+            notes.append(note)
         uri, uri_note = drs_uri(drs_url, obj)
         if uri_note:
             notes.append(uri_note)
@@ -214,7 +235,7 @@ def main(argv=None):
                        "hostname-based URIs (drs://<host>/<id>) itself.")
         notes.append(f"{uri}  ({size} bytes)")
         R.add(step, name, "GLUE", notes="\n".join(notes), seconds=time.time() - t0)
-        obj["_uri"] = uri
+        obj["_uri"], obj["_location"] = uri, url
         return obj
 
     data_raw, n_features = toy_partition_csv()
@@ -277,8 +298,8 @@ def main(argv=None):
     # ---- A4b: resolve to signed URLs, then submit
     t0 = time.time()
     try:
-        d_url, d_hdr, _ = drs.access_url(data_obj["id"])
-        w_url, w_hdr, _ = drs.access_url(w_obj["id"])
+        d_url, d_hdr, _ = drs.access_url(data_obj["id"], location=data_obj["_location"])
+        w_url, w_hdr, _ = drs.access_url(w_obj["id"], location=w_obj["_location"])
         notes = ["resolved both objects to signed URLs via DRS access endpoints"]
         if d_hdr or w_hdr:
             notes.append("access URLs require headers; TES inputs have no field to carry them")
@@ -324,8 +345,8 @@ def main(argv=None):
         actual = st.size(out_key)
         if actual != size:
             raise RuntimeError(f"size mismatch: metrics say {size}, storage has {actual}")
-        new_obj = drs.register("weights.npz", size, sha, st.url(out_key),
-                               description=f"round-trip test: updated weights (n_examples={metrics.get('n_examples')})")
+        new_obj, _ = register("weights.npz", size, sha, st.url(out_key),
+                              f"round-trip test: updated weights (n_examples={metrics.get('n_examples')})")
         new_uri, uri_note = drs_uri(drs_url, new_obj)
         R.add("A6", "coordinator registers output", "GLUE", "b",
               notes=f"read sha256/size from task sidecar in storage, then POST /objects/register\n{new_uri}",
@@ -339,7 +360,7 @@ def main(argv=None):
     # ---- A7: resolve the new object and verify
     t0 = time.time()
     try:
-        url, hdr, _ = drs.access_url(new_obj["id"])
+        url, hdr, _ = drs.access_url(new_obj["id"], location=st.url(out_key))
         raw = download(url, hdr)
         ok = sha256_bytes(raw) == sha
         R.add("A7", "resolve new DRS object and verify", "PASS" if ok else "FAIL",
